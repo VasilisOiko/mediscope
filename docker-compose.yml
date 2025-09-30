@@ -1,0 +1,76 @@
+services:
+  postgres:
+    image: postgres:15
+    container_name: pg_db
+    env_file: 
+      - stack.env
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d
+
+  pgadmin:
+    image: dpage/pgadmin4:7
+    container_name: pg_admin
+    env_file:
+      - stack.env
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:23.8
+    container_name: ch_db
+    env_file:
+      - stack.env
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    volumes:
+      - ch_data:/var/lib/clickhouse
+      - ./clickhouse/config:/etc/clickhouse-server
+
+  etl:
+    build: ./etl
+    container_name: etl_job
+    depends_on:
+      - postgres
+      - clickhouse
+    env_file:
+      - stack.env
+    volumes:
+      - ./etl:/app
+    command: ["python", "etl.py"]
+
+  api:
+    build: ./backend_api
+    container_name: backend_api
+    depends_on:
+      - clickhouse
+    ports:
+      - "8080:8080"
+    env_file:
+      - stack.env
+    volumes:
+      - ./backend_api:/app
+
+  frontend:
+    build: ./frontend
+    container_name: frontend_ui
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+    env_file:
+      - stack.env
+    volumes:
+      - ./frontend:/app
+
+volumes:
+  pg_data:
+  pgadmin_data:
+  ch_data:
